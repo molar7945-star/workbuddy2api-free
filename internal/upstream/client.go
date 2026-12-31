@@ -607,6 +607,15 @@ func Classify(status int, body string) ErrKind {
 	if accountFaultRule.hit(body, lower) {
 		return ErrAccountFault
 	}
+	// 401 且**无业务信封**（APISIX 网关的「401 Authorization Required」HTML、空体、
+	// 纯文本）：这是账号凭据被拒的终态——账号过期 / 被吊销 / 被封禁，重试不会自愈。
+	// 此前落到通用 4xx → ErrClient（只换号不罚）：坏号一直留在池里反复被选中，
+	// 单条请求被它拖成 401/400（实测 199****4575 从 09:07 起连续 401，到 12:45 还挂在
+	// 9 个号里）。带业务信封的 401（如 {"code":9999,"msg":"bad token"}）保持 ErrClient，
+	// 由 sessionDeadRule 按 12153 等精确文案判定的仍走上面的层。
+	if status == http.StatusUnauthorized && !hasBusinessEnvelope(body) {
+		return ErrSessionDead
+	}
 	// status==429 先于 hardRule（fork-scan-absorb T-3，本次修复点）：限流响应 body
 	// 高频携带 "quota exceeded"/"额度不足" 等跨两界措辞，hardRule 先判会误归
 	// ErrHardCredit 硬冷却到次日 04:00。402 真余额在上层已判；非 429 的 quota

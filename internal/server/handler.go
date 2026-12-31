@@ -1143,6 +1143,14 @@ func rotateBackoff(i int, ctx context.Context) bool {
 //
 // 恢复出口：CoolSoft/CoolHard 各自到期自动恢复；熔断按其指数退避截止到期；
 // 成功（NoteSuccess）清 fails/熔断；签到解冻（ReenableIfCredits→reviveCoolingLocked）只清冷却，不动熔断。
+// sessionDeadReasonFor 区分「session 失效（12153）」与「401 凭据被拒」两种禁用原因。
+func sessionDeadReasonFor(body string) string {
+	if strings.Contains(body, "12153") {
+		return "12153 session dead"
+	}
+	return "401 credential rejected"
+}
+
 func (h *Handler) applyErrorPolicy(uid string, kind upstream.ErrKind, body, model string, uerr *upstream.Error) {
 	switch kind {
 	case upstream.ErrHardCredit:
@@ -1209,7 +1217,10 @@ func (h *Handler) applyErrorPolicy(uid string, kind upstream.ErrKind, body, mode
 		}
 		h.cfg.Pool.CooldownSoftRate(uid, jitterDur(wafCooldownBase), time.Time{}, "waf 403 block")
 	case upstream.ErrSessionDead:
-		h.cfg.Pool.Disable(uid, "12153 session dead")
+		// 两种终态同一条路：12153 业务信封（session 失效）与 401 无信封的凭据被拒
+		// （APISIX 401 Authorization Required——账号过期 / 被吊销 / 被封）。原因
+		// 分开写，面板才能让用户看出该重新登录还是该重新导入。
+		h.cfg.Pool.Disable(uid, sessionDeadReasonFor(body))
 	case upstream.ErrNotFound:
 		// 404 短冷却（软冷却），防雪崩。固定 notFoundCooldown，不随 soft_rate 退避：
 		// 偶发路径缺失不是限流信号，不该按限流惩罚升级。

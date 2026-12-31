@@ -67,6 +67,17 @@ func TestClassify(t *testing.T) {
 		{401, `Offline user session not found`, ErrSessionDead},
 		{401, `{"code":12153,"msg":"Offline user session not found"}`, ErrSessionDead},
 		{401, `{"code":9999,"msg":"bad token"}`, ErrClient},
+		// 401 无业务信封（APISIX 网关 HTML / 空体）：账号凭据被拒的终态 → 同上
+		// 判 session_dead（→ 禁用），不再落 ErrClient「只换号不罚」把坏号留在池里。
+		{401, `<html>
+<head><title>401 Authorization Required</title></head>
+<body>
+<center><h1>401 Authorization Required</h1></center>
+<hr><center>openresty</center>
+</body>
+</html>`, ErrSessionDead},
+		{401, ``, ErrSessionDead},
+		{401, `Authorization Required`, ErrSessionDead},
 		{500, `boom`, ErrServer},
 		{503, `unavailable`, ErrServer},
 		{200, ``, ErrNone},

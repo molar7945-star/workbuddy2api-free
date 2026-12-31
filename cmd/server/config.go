@@ -19,6 +19,9 @@ type Config struct {
 	APIKey    string `json:"api_key"`    // 空 = 不鉴权
 	AuthDir   string `json:"auth_dir"`   // ./auths
 	StateFile string `json:"state_file"` // ./data/state.json
+	// AuthWatchSeconds auths/ 目录轮询热加载间隔（秒），默认 5；0 = 关闭（改/删 auth
+	// 文件后必须重启进程才生效）。见 internal/pool/watch.go。
+	AuthWatchSeconds int `json:"auth_watch_seconds"`
 
 	Server struct {
 		// MaxBodyMB 聊天请求体大小上限（单位 MB，默认 8）。
@@ -169,6 +172,8 @@ func Default() *Config {
 		APIKey:    "",
 		AuthDir:   "./auths",
 		StateFile: "./data/state.json",
+		// auths/ 轮询热加载默认 5s（与上游新版 watch.go 同口径）
+		AuthWatchSeconds: 5,
 	}
 	c.Cooldown.SoftRate = "600s"
 	c.Cooldown.SoftRateMax = "2h"

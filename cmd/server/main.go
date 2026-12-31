@@ -86,6 +86,12 @@ func main() {
 	p.SetStore(store)
 	p.RestoreFromSnapshot() // 择新恢复：Redis 快照比本地新才采用，否则本地优先
 	p.SyncToDir(auths)      // 与 auths 目录对齐：新账号加入、已删除文件账号剔除（状态保留）
+	// auths/ 目录轮询热加载：manager 的封禁账号自动移除删掉 auth 文件后，5 秒内账号
+	// 自己出池，不用 reload 进程（reload 换 pid、打断在途请求、宿主 eBPF 探针重挂丢数）。
+	if cfg.AuthWatchSeconds > 0 {
+		stopWatch := pool.WatchAuths(cfg.AuthDir, p, time.Duration(cfg.AuthWatchSeconds)*time.Second, log.Printf)
+		defer stopWatch()
+	}
 
 	// 熔断器 + 在途上限 + 三因子加权调优（从 config 注入，非正值回退默认）。
 	p.SetBreaker(cfg.Pool.BreakerThreshold, cfg.BreakerCooldownDur, cfg.BreakerCooldownMaxD)
